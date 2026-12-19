@@ -159,7 +159,6 @@ function butterflyPath(t){
   const rad = 1.6 + 0.25*Math.sin(t*1.3);
   const y = 0.75 + 1.0*smooth(1.5,6.5,t) + 0.18*Math.sin(t*2.3);
   let p = [Math.cos(ang)*rad, y, Math.sin(ang)*rad];
-  if (t < 1.8) { const e = smooth(0,1.8,t); p = mix3([-6.5,3.2,2.8], p, e); }
   return p;
 }
 
@@ -641,7 +640,7 @@ const LAND_N = norm3([0.18,1,0.42]);
 const LAND_P = add3(DOME_C, sc3(LAND_N, DOME_R+0.32));
 const LAND_F = norm3(cross3(LAND_N,[1,0,0]));
 function butterflyState(t){
-  const L0 = buildEnd - 2.2, k = smooth(L0, L0+2.6, t);
+  const L0 = buildEnd - 2.2, k = smooth(L0, L0+2.6, t);   // baştan beri döner, buket bitince konar
   const p = butterflyPath(t), p2 = butterflyPath(t+0.04);
   let fwd = norm3([p2[0]-p[0], p2[1]-p[1], p2[2]-p[2]]);
   let pos = mix3(p, LAND_P, k);
