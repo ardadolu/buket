@@ -61,14 +61,42 @@
     opacity:0; transform:translateY(-10px); transition:opacity 2.2s ease, transform 2.2s ease; }
   #msg.show { opacity:1; transform:translateY(0); }
 
-  #replay { position:fixed; right:max(16px, env(safe-area-inset-right)); bottom:max(16px, env(safe-area-inset-bottom));
-    z-index:6; width:44px; height:44px; border-radius:50%; cursor:pointer;
-    border:1px solid rgba(255,150,190,.35); background:rgba(30,8,20,.55); color:#ffc2d8;
-    font-size:20px; display:flex; align-items:center; justify-content:center;
+  #ctrl { position:fixed; right:max(14px, env(safe-area-inset-right)); bottom:max(14px, env(safe-area-inset-bottom));
+    z-index:7; display:flex; gap:10px; transition:bottom .8s ease; }
+  .cbtn { width:44px; height:44px; border-radius:50%; cursor:pointer;
+    border:1px solid rgba(255,150,190,.35); background:rgba(30,8,20,.6); color:#ffc2d8;
+    font:600 14px "JetBrains Mono", monospace; display:flex; align-items:center; justify-content:center;
     backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
-    opacity:0; pointer-events:none; transition:opacity 1s; }
-  #replay.show { opacity:.8; pointer-events:auto; }
-  #replay:hover { opacity:1; }
+    opacity:0; pointer-events:none; transition:opacity 1s, background .3s; }
+  #replay { font-size:20px; }
+  .cbtn.show { opacity:.85; pointer-events:auto; }
+  .cbtn:hover { opacity:1; }
+  #codeBtn.on { background:rgba(216,27,106,.45); color:#fff; }
+
+  /* ---------- Kod paneli ---------- */
+  #code { position:fixed; z-index:4; left:0; right:0; bottom:0; height:31vh; overflow:hidden;
+    padding:10px 12px max(10px, env(safe-area-inset-bottom));
+    background:linear-gradient(to bottom, rgba(5,3,7,0) 0%, rgba(5,3,7,.88) 14%, rgba(5,3,7,.96) 100%);
+    font-size:10px; line-height:1.5; color:#d9cbd6;
+    opacity:0; transform:translateY(25px); pointer-events:none; transition:opacity .8s ease, transform .8s ease; }
+  body.code-on #code { opacity:1; transform:translateY(0); }
+  body.code-on #ctrl { bottom:calc(31vh + 8px); }
+  #code .bar { display:flex; align-items:center; gap:6px; margin:8px 0 6px; color:#ff9cc0; font-size:11px; }
+  #code .bar i { width:8px; height:8px; border-radius:50%; background:#ff5f8f; opacity:.75; }
+  #code .bar i:nth-child(2) { background:#ffbd5f; } #code .bar i:nth-child(3) { background:#5fd38f; }
+  #code .bar b { font-weight:400; margin-left:6px; opacity:.85; }
+  #codeBody { white-space:pre; font:inherit; }
+  #codeBody .ln { display:inline-block; width:3.2em; color:#5a4652; text-align:right; margin-right:1.1em; }
+  .tk-c { color:#6f6370; font-style:italic; } .tk-k { color:#ff79b0; } .tk-n { color:#ffb86c; }
+  .tk-s { color:#9be29b; } .tk-f { color:#7cc7ff; } .tk-m { color:#c9a0ff; }
+  .caret { display:inline-block; width:.6em; height:1.15em; vertical-align:-.2em; background:#ff7aa8; animation:blink 1s steps(1) infinite; }
+  @media (orientation:landscape) and (min-width:760px) {
+    #code { left:max(22px, env(safe-area-inset-left)); right:auto; bottom:22px; width:min(36vw, 560px); height:min(42vh, 380px);
+      border:1px solid rgba(255,140,185,.16); border-radius:14px; padding:4px 16px 12px;
+      background:rgba(10,4,12,.72); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+      font-size:11.5px; }
+    body.code-on #ctrl { bottom:max(14px, env(safe-area-inset-bottom)); }
+  }
   #err { position:fixed; inset:0; display:none; align-items:center; justify-content:center;
     text-align:center; padding:30px; color:#ffc2d8; z-index:20; }
 </style>
@@ -85,7 +113,11 @@
 </div>
 
 <div id="msg"></div>
-<button id="replay" title="Tekrar oynat" aria-label="Tekrar oynat">↻</button>
+<div id="code"><div class="bar"><i></i><i></i><i></i><b>lilyum.js</b></div><pre id="codeBody"></pre></div>
+<div id="ctrl">
+  <button id="codeBtn" class="cbtn" title="Kodları göster / gizle" aria-label="Kodları göster veya gizle">&lt;/&gt;</button>
+  <button id="replay" class="cbtn" title="Tekrar oynat" aria-label="Tekrar oynat">↻</button>
+</div>
 <div id="err">Tarayıcın WebGL desteklemiyor gibi görünüyor.<br>Lütfen güncel bir tarayıcıda aç.</div>
 
 <script>
@@ -95,11 +127,12 @@
 const CONFIG = {
   introText:  "senin için küçük bir sürprizim var",
   buttonText: "Basınız",
-  message:    "Bu çiçekler senin için",   // boş bırakırsan ("") yazı çıkmaz
+  message:    "",   // buraya yazarsan sonda üstte yazı çıkar
+  showCode:   true,   // true: altta kodlar akar, false: kapalı başlar (</> butonuyla değiştirilebilir)
 };
 </script>
 
-<script>
+<script id="bloom">
 /* ============================================================
    GEOMETRİ  —  buket, lilyumlar, güller, kurdele, kelebek
    Her nokta: hedef konum, renk, doğma zamanı, boyut, karakter
@@ -124,7 +157,7 @@ function basis(n){const a=norm3(cross3(n,Math.abs(n[1])<0.9?[0,1,0]:[1,0,0]));re
 function butterflyPath(t){
   const ang = 0.4 + t*0.62;
   const rad = 1.6 + 0.25*Math.sin(t*1.3);
-  const y = 0.55 + 1.25*smooth(1.5,6.5,t) + 0.18*Math.sin(t*2.3);
+  const y = 0.75 + 1.0*smooth(1.5,6.5,t) + 0.18*Math.sin(t*2.3);
   let p = [Math.cos(ang)*rad, y, Math.sin(ang)*rad];
   if (t < 1.8) { const e = smooth(0,1.8,t); p = mix3([-6.5,3.2,2.8], p, e); }
   return p;
@@ -132,21 +165,30 @@ function butterflyPath(t){
 
 const pts = [];   // [x,y,z, r,g,b, ts, size, glyph]
 function emit(p, c, ts, size){
+  if (CLIP){ const r=Math.hypot(p[0],p[2]);
+    if (p[1] < paperTop(Math.atan2(p[2],p[0])) && r > paperR(p[1])*0.95) return; }
   pts.push(p[0],p[1],p[2], c[0]/255,c[1]/255,c[2]/255, ts, size, Math.floor(rand()*GLYPHS));
 }
 
 /* --- ambalaj kağıdı: iki katlı, köşeli koni --- */
-const DOME_C = [0,0.6,0], DOME_R = 1.0;
-function paperTs(y){ return 0.8 + 3.3*clamp((y+2.1)/2.75,0,1) + rand()*0.35; }
+const DOME_C = [0,0.24,0], DOME_R = 1.04;
+const CONE_Y0 = -0.95, CONE_H = 1.75;   // ambalaj konisi: alt ve yükseklik
+function paperTs(y){ return 0.8 + 3.3*clamp((y+1.6)/2.4,0,1) + rand()*0.35; }
+function paperR(y){ const h=clamp((y-CONE_Y0)/CONE_H,0,1.06); return 0.18 + 1.2*Math.pow(h,1.25); }
+function paperTop(a){
+  const w0=0.5-0.5*Math.cos(6*a), w1=0.5-0.5*Math.cos(5*a+0.55*TAU);
+  return CONE_Y0 + CONE_H*Math.max(1.0-0.2*Math.pow(w0,1.4), 1.04-0.2*Math.pow(w1,1.4));
+}
+let CLIP = false;   // çiçek noktaları kağıdın dışına taşmasın
 function buildPaper(){
   const sp = 0.02;
   const light=[244,176,192], dark=[160,84,106];
   for (let layer=0; layer<2; layer++){
     const corners = layer ? 5 : 6, turn = layer ? 0.55 : 0;
-    const nh = Math.ceil(2.15/sp);
+    const nh = Math.ceil(1.85/sp);
     for (let j=0;j<=nh;j++){
       const h = j/nh * 1.06;
-      const base = 0.18 + 1.14*Math.pow(Math.min(h,1),1.25);
+      const base = 0.18 + 1.2*Math.pow(Math.min(h,1),1.25);
       const na = Math.ceil(TAU*base*1.1/sp);
       for (let i=0;i<na;i++){
         const a = i/na*TAU;
@@ -156,9 +198,9 @@ function buildPaper(){
         const fold = Math.sin(corners*2*a + turn*7 + h*1.5);
         let r = base*(layer?0.955:1) * (1 + 0.045*fold*smooth(0.15,0.8,h));
         r += 0.09*smooth(top-0.15,top,h)*(1-layer*0.5);           // kenar dışa kıvrılır
-        const y = -1.45 + 2.05*h;
+        const y = CONE_Y0 + CONE_H*h;
         const rad = [Math.cos(a),0,Math.sin(a)];
-        const slope = 1.14*1.25*Math.pow(Math.max(h,0.02),0.25)/2.05;
+        const slope = 1.2*1.25*Math.pow(Math.max(h,0.02),0.25)/CONE_H;
         const n = norm3([rad[0], -slope*0.6, rad[2]]);
         let tone = 0.35 + 0.65*Math.max(0, dot3(n,LIGHT)*0.85+0.25);
         tone *= 1 + 0.14*Math.cos(corners*2*a + turn*7 + h*1.5);
@@ -172,13 +214,13 @@ function buildPaper(){
   // boğum ve alttaki fırfırlı etek
   const nk = Math.ceil(0.62/sp);
   for (let j=0;j<=nk;j++){
-    const y = -2.07 + j/nk*0.62;
-    const neck = y > -1.62;
+    const y = -1.57 + j/nk*0.62;
+    const neck = y > -1.12;
     for (let i=0, na=Math.ceil(TAU*0.4/sp); i<na; i++){
       const a = i/na*TAU;
-      let r = neck ? 0.17 : 0.17 + 0.25*Math.pow((-1.62-y)/0.45,0.8);
+      let r = neck ? 0.17 : 0.17 + 0.25*Math.pow((-1.12-y)/0.45,0.8);
       r *= 1 + (neck?0.03:0.1)*Math.sin(11*a + y*4);
-      const bottom = -2.07 + 0.06*(0.5+0.5*Math.sin(9*a));
+      const bottom = -1.57 + 0.06*(0.5+0.5*Math.sin(9*a));
       if (y < bottom) continue;
       const rad=[Math.cos(a),0,Math.sin(a)];
       let tone = 0.4 + 0.55*Math.max(0, dot3(rad,LIGHT)*0.8+0.3);
@@ -192,11 +234,11 @@ function buildPaper(){
 function buildRibbon(){
   const sp=0.011, cream=[246,238,228], shade=[170,150,150];
   const col=(n)=>mix3(shade,cream,clamp(0.45+0.6*Math.max(0,dot3(n,LIGHT)),0,1.1));
-  const knot=[0,-1.49,0.215];
+  const knot=[0,-0.99,0.215];
   // boğum bandı
   for (let a=0;a<TAU;a+=sp/0.19) for (let b=-1;b<=1;b+=sp/0.045){
     const rad=[Math.cos(a),0,Math.sin(a)];
-    emit([0.19*rad[0], -1.5+b*0.045, 0.19*rad[2]], col(rad), 4.1+rand()*0.4, sp*1.5);
+    emit([0.19*rad[0], -1.0+b*0.045, 0.19*rad[2]], col(rad), 4.1+rand()*0.4, sp*1.5);
   }
   // iki halka
   for (const s of [-1,1]){
@@ -321,33 +363,38 @@ function buildLily(c, n, L, t0){
     emit(add3(stig,sc3(d,0.016*L)), [150,120,95], t0+1.45+rand()*0.15, sp*1.5); }
 }
 
-/* --- gül --- */
+/* --- gül: açılan yapraklar, kıvrık kenarlar --- */
 function buildRose(c, n, S, palette, t0){
-  const [a,b]=basis(n), sp=0.0125, P=16, [dark,light]=palette;
-  // gülün dibini doldur
-  for (let r=0;r<S*0.75;r+=sp) for (let ang=0;ang<TAU;ang+=sp/Math.max(r,sp)){
+  const [a,b]=basis(n), sp=0.0105, P=14, [dark,light]=palette;
+  for (let r=0;r<S*0.7;r+=sp) for (let ang=0;ang<TAU;ang+=sp/Math.max(r,sp)){
     const rad=add3(sc3(a,Math.cos(ang)),sc3(b,Math.sin(ang)));
-    emit(add3(add3(c,sc3(rad,r)),sc3(n,-0.12*S)), sc3(dark,0.55), t0+rand()*0.3, sp*1.5);
+    emit(add3(add3(c,sc3(rad,r)),sc3(n,-0.05*S)), sc3(dark,0.5), t0+rand()*0.3, sp*1.6);
   }
   for (let k=0;k<P;k++){
-    const q=k/(P-1), ang0=k*GOLDEN, span=1.5+1.8*q;
-    const rho=S*(0.12+0.88*Math.pow(q,0.8)), hgt=S*(0.78-0.22*q), open=q*q;
-    const ns=Math.ceil(hgt/sp)+2;
+    const q=k/(P-1), ang0=k*GOLDEN+rand()*0.3;
+    const span = k<3 ? 2.7 : 2.05-0.35*q;
+    const rho = S*(0.07+0.8*Math.pow(q,0.8));
+    const hgt = S*(0.9-0.5*q), open = Math.pow(q,1.6);
+    const tint = 0.88+rand()*0.22;
+    const ns = Math.ceil((hgt + S*(0.25+0.7*open))*1.35/sp)+2;
     for (let j=0;j<ns;j++){
-      const s=j/(ns-1);
-      const half=span/2*Math.sqrt(Math.max(0,1-Math.pow((s-0.62)/0.78,2)));
-      let r=rho*(0.72+0.28*Math.pow(s,0.7))+S*open*0.32*s*s+S*0.05*smooth(0.78,1,s);
-      let h=hgt*s-S*0.06*smooth(0.8,1,s)*q;
-      const na=Math.max(1,Math.ceil(2*half*r/sp));
+      const s=j/(ns-1), curl=smooth(0.78,1,s);
+      const half=span/2*Math.sqrt(Math.max(0,1-Math.pow((s-0.6)/0.72,2)));
+      const r0=rho*(0.72+0.28*s) + S*(0.08+0.6*open)*Math.pow(s,1.5) + S*0.07*curl;
+      const na=Math.max(2,Math.ceil(2*half*r0*1.15/sp));
       for (let i=0;i<=na;i++){
-        const ang=ang0+(i/na*2-1)*half;
+        const x=i/na*2-1, ang=ang0+x*half;
         const rad=add3(sc3(a,Math.cos(ang)),sc3(b,Math.sin(ang)));
-        const p=add3(add3(c,sc3(n,h-0.12*S)),sc3(rad,r));
-        const nn=norm3(add3(sc3(rad,1-0.5*open),sc3(n,0.4+open)));
-        let tone=0.22+0.7*Math.pow(s,1.4)+0.12*q;
-        tone*=0.6+0.55*Math.max(0,dot3(nn,LIGHT)*0.9+0.2);
-        tone+=0.22*smooth(0.86,1,s);
-        emit(p, mix3(sc3(dark,0.6),light,clamp(tone,0,1.2)), t0+0.1+q*1.1+rand()*0.15, sp*1.6);
+        const r = r0 + S*0.07*x*x*s;
+        const h = hgt*s*(1-0.45*open) - S*0.06*curl;
+        const p = add3(add3(c,sc3(n,h-0.05*S)),sc3(rad,r));
+        const nn = norm3(add3(sc3(rad,1-open*0.8),sc3(n,0.3+open)));
+        let tone = 0.42 + 0.58*Math.pow(s,0.55);
+        tone *= 1 - 0.32*smooth(0.7,1,Math.abs(x))*(1-curl);     // yaprak kenar gölgesi
+        tone += 0.28*curl;                                         // kıvrık kenar ışığı
+        tone *= (k<3 ? 0.78 : 1) * tint;
+        tone *= 0.72 + 0.45*Math.max(0, dot3(nn,LIGHT)*0.9+0.25);
+        emit(p, mix3(dark,light,clamp(tone,0,1.15)), t0+0.1+q*1.1+rand()*0.15, sp*1.7);
       }
     }
   }
@@ -390,29 +437,32 @@ function buildDust(){
 /* --- hepsini birleştir --- */
 function compose(){
   buildPaper(); buildRibbon(); buildFiller();
-  const N=40, cap=1.38, flowers=[];
+  const N=40, cap=1.2, flowers=[];
+  CLIP = true;
   for (let i=0;i<N;i++){
     const z=1-(i+0.5)/N*(1-Math.cos(cap)), s=Math.sqrt(1-z*z), a=i*GOLDEN+0.3;
-    flowers.push({n:norm3([s*Math.cos(a),z,s*Math.sin(a)]), lily:i%5!==1&&i%5!==3});
+    flowers.push({n:norm3([s*Math.cos(a),z,s*Math.sin(a)]), lily:i%2===0});
   }
   const order=flowers.map((f,i)=>i).sort(()=>rand()-0.5);
   order.forEach((idx,k)=>{
     const f=flowers[idx], t0=5.0+k/(N-1)*7.0;
     if (f.lily){
-      const jit=norm3(add3(f.n,[(rand()-0.5)*0.25,0.1,(rand()-0.5)*0.25]));
-      buildLily(add3(DOME_C,sc3(f.n,DOME_R+0.02)), jit, 0.5+rand()*0.08, t0);
+      const jit=norm3(add3(f.n,[(rand()-0.5)*0.25,0.45,(rand()-0.5)*0.25]));
+      buildLily(add3(DOME_C,sc3(f.n,DOME_R+0.02)), jit, 0.43+rand()*0.06, t0);
     } else {
-      const champ=rand()<0.4;
-      const pal=champ?[[120,88,74],[222,188,158]]:[[110,42,54],[212,122,128]];
-      buildRose(add3(DOME_C,sc3(f.n,DOME_R-0.02)), f.n, 0.23+rand()*0.04, pal, t0);
+      const pr=rand();
+      const pal = pr<0.35 ? [[150,112,84],[255,236,212]] : pr<0.75 ? [[112,30,48],[236,128,146]] : [[96,16,36],[214,74,100]];
+      const rn=norm3(add3(f.n,[0,0.35,0]));
+      buildRose(add3(DOME_C,sc3(f.n,DOME_R+0.02)), rn, 0.27+rand()*0.04, pal, t0);
     }
   });
   for (let i=0;i<18;i++){
-    const a=i/18*TAU+rand()*0.3, th=1.2+rand()*0.22;
+    const a=i/18*TAU+rand()*0.3, th=1.05+rand()*0.2;
     const n=[Math.sin(th)*Math.cos(a),Math.cos(th),Math.sin(th)*Math.sin(a)];
     const dir=norm3(add3(n,[0,-0.15,0]));
     buildLeaf(add3(DOME_C,sc3(n,DOME_R*0.9)), dir, [0,1,0], 0.34+rand()*0.12, 0.075, 4.8+rand()*6.5);
   }
+  CLIP = false;
   buildButterfly(); buildDust();
 }
 compose();
@@ -588,7 +638,7 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();userZoom=clamp(userZoom*M
 
 /* ---- kelebek durumu ---- */
 const LAND_N = norm3([0.18,1,0.42]);
-const LAND_P = add3(DOME_C, sc3(LAND_N, DOME_R+0.3));
+const LAND_P = add3(DOME_C, sc3(LAND_N, DOME_R+0.32));
 const LAND_F = norm3(cross3(LAND_N,[1,0,0]));
 function butterflyState(t){
   const L0 = buildEnd - 2.2, k = smooth(L0, L0+2.6, t);
@@ -607,16 +657,23 @@ function butterflyState(t){
 
 /* ---- kamera ---- */
 const FOV = 40*Math.PI/180;
+let codeK = 0;
+function panelLayout(){
+  const el = document.getElementById('code'), r = el.getBoundingClientRect();
+  if (innerWidth > innerHeight && innerWidth >= 760) return { ox: 0.55 * (r.right + 10) / innerWidth, oy: 0 };
+  return { ox: 0, oy: r.height / innerHeight };
+}
 function camera(t){
   const aspect = W/H, th = Math.tan(FOV/2);
-  const fitH = 2.2/th, fitW = 1.6/(th*aspect);
+  const lay = panelLayout(), ox = lay.ox*codeK, oy = lay.oy*codeK;
+  const fitH = 2.1/(th*(1-oy)), fitW = 1.6/(th*aspect*(1-ox));
   const base = Math.max(fitH, fitW) + 0.45;
-  let dist = base, ty = 0.0, pitch = 0.2;
+  let dist = base, ty = 0.18, pitch = 0.2;
   if (t > buildEnd + 1.5){
     const c = (t - buildEnd - 1.5) % 26;
     const k = smooth(0,6,c) * (1 - smooth(14,20,c));
     dist = mix(base, Math.max(3.0, base*0.5), k);
-    ty = mix(0.0, 1.0, k); zoomK = k;
+    ty = mix(0.18, 0.7, k); zoomK = k;
     pitch = mix(0.2, 0.62, k);
   }
   dist *= userZoom; pitch = clamp(pitch + userPitch, -0.3, 1.1);
@@ -624,7 +681,68 @@ function camera(t){
   const eye = [Math.cos(yaw)*Math.cos(pitch)*dist, ty + Math.sin(pitch)*dist, Math.sin(yaw)*Math.cos(pitch)*dist];
   const V = lookAt(eye, [0,ty,0], [0,1,0]);
   const P = perspective(FOV, aspect, 0.05, 60);
-  return { VP: mul(P,V), scale: H/(2*th) };
+  const T = [1,0,0,0, 0,1,0,0, 0,0,1,0, ox,oy,0,1];
+  return { VP: mul(T, mul(P,V)), scale: H/(2*th) };
+}
+
+/* ---- kod paneli: buketi çizen gerçek kod yazılır ---- */
+let codeOn = false, lastCodeKey = '';
+const SRC = document.getElementById('bloom').textContent.replace(/^\n+/, '').replace(/\s+$/, '');
+const SRC_LINES = SRC.split('\n');
+const LINE_START = []; { let o = 0; for (const l of SRC_LINES){ LINE_START.push(o); o += l.length + 1; } }
+const KW = /^(const|let|var|function|return|for|if|else|of|new|break|continue|true|false)$/;
+const esc = x => x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function hl(line, inBlock){
+  let out = '', i = 0;
+  if (inBlock){
+    const e = line.indexOf('*/');
+    if (e < 0) return ['<span class="tk-c">'+esc(line)+'</span>', true];
+    out += '<span class="tk-c">'+esc(line.slice(0,e+2))+'</span>'; i = e+2;
+  }
+  const re = /(\/\/.*$)|(\/\*)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`[^`]*`?)|\b(\d+\.?\d*(?:e-?\d+)?)\b|\b(Math|gl)\b|([A-Za-z_$][\w$]*)/g;
+  re.lastIndex = i; let m, last = i;
+  while ((m = re.exec(line))){
+    out += esc(line.slice(last, m.index)); last = re.lastIndex;
+    if (m[1]) out += '<span class="tk-c">'+esc(m[1])+'</span>';
+    else if (m[2]){ const e = line.indexOf('*/', m.index+2);
+      if (e < 0){ out += '<span class="tk-c">'+esc(line.slice(m.index))+'</span>'; return [out, true]; }
+      out += '<span class="tk-c">'+esc(line.slice(m.index, e+2))+'</span>'; last = re.lastIndex = e+2; }
+    else if (m[3]) out += '<span class="tk-s">'+esc(m[3])+'</span>';
+    else if (m[4]) out += '<span class="tk-n">'+m[4]+'</span>';
+    else if (m[5]) out += '<span class="tk-m">'+m[5]+'</span>';
+    else if (m[6]){ const w = m[6];
+      out += KW.test(w) ? '<span class="tk-k">'+w+'</span>' : line[re.lastIndex]==='(' ? '<span class="tk-f">'+w+'</span>' : esc(w); }
+  }
+  return [out + esc(line.slice(last)), false];
+}
+const LINE_STATE = []; { let b = false; for (const l of SRC_LINES){ LINE_STATE.push(b); b = hl(l,b)[1]; } }
+const LINE_HTML = SRC_LINES.map((l,i)=>hl(l, LINE_STATE[i])[0]);
+const codeBody = document.getElementById('codeBody');
+function setCode(on){
+  codeOn = on; lastCodeKey = '';
+  document.body.classList.toggle('code-on', on);
+  document.getElementById('codeBtn').classList.toggle('on', on);
+}
+function renderCode(t){
+  const N = SRC.length;
+  let pos;
+  if (t < buildEnd) pos = N * t / buildEnd;                       // buket bitince kod da biter
+  else { const c = (t - buildEnd - 5) * 260; pos = c < 0 ? N : Math.min(N, c % (N + 3000)); }
+  pos = Math.floor(pos);
+  const ch = parseFloat(getComputedStyle(codeBody).lineHeight) || 15;
+  const avail = codeBody.parentElement.clientHeight - codeBody.offsetTop - 6;
+  const rows = Math.max(3, Math.floor(avail / ch));
+  const key = pos + ':' + rows;
+  if (key === lastCodeKey) return; lastCodeKey = key;
+  let li = 0; while (li + 1 < LINE_START.length && LINE_START[li+1] <= pos) li++;
+  const from = Math.max(0, li - rows + 1);
+  let html = '';
+  for (let i = from; i <= li; i++){
+    const n = '<span class="ln">'+(i+1)+'</span>';
+    if (i < li) html += n + LINE_HTML[i] + '\n';
+    else html += n + hl(SRC_LINES[i].slice(0, pos - LINE_START[i]), LINE_STATE[i])[0] + '<span class="caret"></span>';
+  }
+  codeBody.innerHTML = html;
 }
 
 /* ---- çizim döngüsü ---- */
@@ -636,7 +754,10 @@ function frame(now){
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   if (startTime === null) return;
   const t = window.__freeze !== undefined ? window.__freeze : (now - startTime)/1000;
-  zoomK = 0; const cam = camera(t);
+  zoomK = 0;
+  codeK += ((codeOn ? 1 : 0) - codeK) * 0.06;
+  const cam = camera(t);
+  if (codeOn) renderCode(t);
   msgEl.style.opacity = msgShown && CONFIG.message ? String(clamp(1 - zoomK*2, 0, 1)) : '';
 
   gl.useProgram(P1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlas);
@@ -715,10 +836,13 @@ function begin(){
   document.getElementById('intro').classList.add('hide');
   setTimeout(()=>{ rainOn=false; }, 1100);
   startTime = performance.now();
+  document.getElementById('codeBtn').classList.add('show');
+  setCode(CONFIG.showCode);
 }
 btn.addEventListener('click', begin, { once:true });
+document.getElementById('codeBtn').addEventListener('click', ()=> setCode(!codeOn));
 document.getElementById('replay').addEventListener('click', ()=>{
-  startTime = performance.now(); msgShown = false; userYaw=0; userPitch=0; userZoom=1;
+  startTime = performance.now(); msgShown = false; userYaw=0; userPitch=0; userZoom=1; lastCodeKey='';
   document.getElementById('msg').classList.remove('show');
   document.getElementById('replay').classList.remove('show');
 });
